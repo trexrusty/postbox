@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use tokio::net::TcpListener;
 
 use crate::store::Store;
-use crate::{App, router};
+use crate::{App, delivery, router};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -24,25 +24,29 @@ pub fn run(options: Options, ready: impl FnOnce(&str)) -> Result<()> {
     }
     let app = App::new(Store::open(&options.database)?);
 
-    tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?
-        .block_on(async {
-            let Options { host, port, .. } = options;
-            let listener = TcpListener::bind((host.as_str(), port))
-                .await
-                .map_err(|error| format!("couldn't listen on {host}:{port}: {error}"))?;
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let result = runtime.block_on(async {
+        let Options { host, port, .. } = options;
+        let listener = TcpListener::bind((host.as_str(), port))
+            .await
+            .map_err(|error| format!("couldn't listen on {host}:{port}: {error}"))?;
 
-            ready(&format!("http://localhost:{}", listener.local_addr()?.port()));
+        ready(&format!("http://localhost:{}", listener.local_addr()?.port()));
 
-            // Open inbox pages hold a connection, so a graceful shutdown would never finish...
-            tokio::select! {
-                result = axum::serve(listener, router(app)) => result?,
-                () = stopped() => {}
-            }
+        tokio::spawn(delivery::run(app.clone()));
 
-            Ok(())
-        })
+        // Open inbox pages hold a connection, so a graceful shutdown would never finish...
+        tokio::select! {
+            result = axum::serve(listener, router(app)) => result?,
+            () = stopped() => {}
+        }
+
+        Ok(())
+    });
+    // Don't wait for webhook endpoints that are slow to answer. Their events are sent again next time...
+    runtime.shutdown_background();
+
+    result
 }
 
 /// Where emails are kept unless told otherwise.

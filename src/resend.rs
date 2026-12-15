@@ -11,6 +11,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
+use crate::events::SentEmail;
 use crate::store::{NewAttachment, NewEmail};
 use crate::{App, Failure};
 
@@ -45,8 +46,7 @@ async fn send(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Result
         Ok(email) => email,
         Err(rejection) => return Ok(rejection.into_response()),
     };
-    let ids = app.store().add(&[email])?;
-    app.changed();
+    let ids = store(&app, &[email])?;
 
     Ok(Json(json!({ "id": ids[0] })).into_response())
 }
@@ -67,22 +67,43 @@ async fn send_batch(State(app): State<App>, headers: HeaderMap, body: Bytes) -> 
         Ok(emails) => emails,
         Err(rejection) => return Ok(rejection.into_response()),
     };
-    let ids = app.store().add(&emails)?;
-    app.changed();
+    let ids = store(&app, &emails)?;
 
     let data: Vec<Value> = ids.iter().map(|id| json!({ "id": id })).collect();
 
     Ok(Json(json!({ "data": data })).into_response())
 }
 
-struct Rejection {
+fn store(app: &App, emails: &[NewEmail]) -> Result<Vec<String>, Failure> {
+    let ids = app.store().add(emails)?;
+    let created_at = jiff::Timestamp::now();
+    let mut events = Vec::new();
+
+    for (id, email) in ids.iter().zip(emails) {
+        let request = &serde_json::from_str(&email.request)?;
+        events.extend(
+            SentEmail {
+                id,
+                created_at,
+                request,
+            }
+            .events(),
+        );
+    }
+    app.publish(&events)?;
+    app.changed();
+
+    Ok(ids)
+}
+
+pub(crate) struct Rejection {
     status: StatusCode,
     name: &'static str,
     message: String,
 }
 
 impl Rejection {
-    fn invalid(message: impl Into<String>) -> Self {
+    pub(crate) fn invalid(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::UNPROCESSABLE_ENTITY,
             name: "validation_error",
@@ -90,7 +111,7 @@ impl Rejection {
         }
     }
 
-    fn missing(fields: &str) -> Self {
+    pub(crate) fn missing(fields: &str) -> Self {
         Self {
             status: StatusCode::UNPROCESSABLE_ENTITY,
             name: "missing_required_field",
@@ -106,7 +127,7 @@ impl IntoResponse for Rejection {
 }
 
 /// Any key is accepted, but a missing one is a mistake the real API would reject.
-fn authorize(headers: &HeaderMap) -> Result<(), Rejection> {
+pub(crate) fn authorize(headers: &HeaderMap) -> Result<(), Rejection> {
     let key = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
@@ -120,7 +141,7 @@ fn authorize(headers: &HeaderMap) -> Result<(), Rejection> {
     })
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Result<T, Rejection> {
+pub(crate) fn parse<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Result<T, Rejection> {
     serde_json::from_slice(body).map_err(|error| Rejection::invalid(format!("Invalid JSON: {error}")))
 }
 

@@ -8,15 +8,17 @@
         <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' width='12' height='16' rx='3' fill='%23c8102e'/%3E%3Crect x='4' y='5' width='8' height='2' fill='%23fff'/%3E%3C/svg%3E">
         <link rel="stylesheet" href="/inbox/app.css">
         <script type="module" src="/inbox/app.js"></script>
+        <script type="module" src="/inbox/webhooks.js"></script>
     </head>
     <body>
         <header class="bar">
             <a class="brand" href="#">Postbox</a>
             <input id="search" type="search" placeholder="Search emails" aria-label="Search emails" autocomplete="off">
             <button id="clear" type="button" hidden>Delete all</button>
+            <a id="webhooks-link" href="#webhooks">Webhooks</a>
         </header>
 
-        <main>
+        <main id="inbox">
             <nav class="list" aria-label="Emails">
                 <p id="notice" role="status" hidden></p>
                 <ol id="emails"></ol>
@@ -65,10 +67,69 @@
                     </div>
                     <label id="narrow-label"><input id="narrow" type="checkbox"> Phone width</label>
                     <button id="delete" type="button">Delete</button>
+                    <form id="email-event" hidden>
+                        <label for="email-event-type">Webhook event</label>
+                        <select id="email-event-type"></select>
+                        <button>Send</button>
+                        <output id="email-event-result"></output>
+                    </form>
                 </div>
 
                 <div id="body"></div>
             </article>
         </main>
+
+        <main id="webhooks" hidden>
+            <nav class="list" aria-label="Webhooks">
+                <ol id="webhook-list"></ol>
+                <a id="webhook-add" href="#webhooks">Add a webhook</a>
+            </nav>
+
+            <section id="webhook-edit" class="setup">
+                <a id="webhook-edit-back" class="back" href="#webhooks">Back</a>
+                <h1 id="webhook-edit-title"></h1>
+                <p>Postbox sends your app the events Resend would, signed the same way.</p>
+                <form id="webhook-form">
+                    <label for="webhook-endpoint">Endpoint</label>
+                    <input id="webhook-endpoint" type="url" required placeholder="http://localhost:8000/resend/webhook" autocomplete="off" aria-describedby="webhook-endpoint-help">
+                    <p id="webhook-endpoint-help">Resend’s Laravel package listens at <code>/resend/webhook</code>. From Laravel Sail, use <code>http://laravel.test/resend/webhook</code>.</p>
+                    <details>
+                        <summary id="webhook-events-summary"></summary>
+                        <div id="webhook-events"></div>
+                    </details>
+                    <button id="webhook-save" class="main-action"></button>
+                </form>
+            </section>
+
+            <section id="webhook" class="setup" hidden>
+                <a class="back" href="#webhooks">Back to webhooks</a>
+                <h1 id="webhook-title"></h1>
+                <p id="webhook-summary"></p>
+                <div class="actions">
+                    <button id="webhook-toggle" type="button"></button>
+                    <a id="webhook-change" class="button">Edit</a>
+                    <button id="webhook-rotate" type="button">Replace secret</button>
+                    <button id="webhook-delete" type="button">Delete</button>
+                </div>
+
+                <h2>Signing secret, in your app’s <code>.env</code></h2>
+                <pre><code id="webhook-secret"></code></pre>
+                <button id="webhook-copy" type="button">Copy</button>
+
+                <h2>Send an event</h2>
+                <form id="example-form">
+                    <label for="example-type">Event</label>
+                    <select id="example-type"></select>
+                    <label for="example-data">Data</label>
+                    <textarea id="example-data" rows="10" spellcheck="false"></textarea>
+                    <button class="main-action">Send event</button>
+                </form>
+
+                <h2>Deliveries</h2>
+                <p id="deliveries-note"></p>
+                <ol id="deliveries"></ol>
+            </section>
+        </main>
+        <p id="webhook-notice" role="alert" hidden></p>
     </body>
 </html>

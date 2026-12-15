@@ -57,6 +57,7 @@ install_docker() {
         docker rm -f postbox >/dev/null
     fi
     docker run -d --name postbox --label postbox.installer=yes --restart unless-stopped \
+        --add-host host.docker.internal:host-gateway \
         -p "127.0.0.1:${POSTBOX_PORT:-8026}:8026" -v postbox-data:/data "$image" >/dev/null
 
     echo "Postbox is running at http://localhost:${POSTBOX_PORT:-8026}"

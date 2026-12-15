@@ -1,4 +1,6 @@
-//! The captured emails, in SQLite.
+//! The captured emails and the webhooks, in SQLite.
+
+mod webhooks;
 
 use std::path::Path;
 
@@ -6,8 +8,11 @@ use rusqlite::{Connection, OptionalExtension, Result, Row, params};
 use serde::Serialize;
 use uuid::Uuid;
 
+pub use webhooks::*;
+
 /// Each entry upgrades the database by one version. Add to the end; never change one that shipped.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE emails (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,
         id TEXT NOT NULL UNIQUE,
@@ -33,7 +38,45 @@ const MIGRATIONS: &[&str] = &["
         content BLOB NOT NULL
     );
     CREATE INDEX attachments_email_id ON attachments (email_id);
-"];
+",
+    "
+    CREATE TABLE webhooks (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        endpoint TEXT NOT NULL,
+        events TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'enabled',
+        secret TEXT NOT NULL,
+        previous_secret TEXT,
+        previous_secret_until INTEGER,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE webhook_events (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL,
+        webhook_id TEXT NOT NULL REFERENCES webhooks (id) ON DELETE CASCADE,
+        type TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        failures INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at INTEGER,
+        replay INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (webhook_id, id)
+    );
+    CREATE INDEX webhook_events_waiting ON webhook_events (webhook_id, replay DESC, next_attempt_at, seq)
+        WHERE replay = 1 OR next_attempt_at IS NOT NULL;
+    CREATE TABLE webhook_attempts (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        event_seq INTEGER NOT NULL REFERENCES webhook_events (seq) ON DELETE CASCADE,
+        http_status_code INTEGER NOT NULL,
+        response TEXT NOT NULL,
+        sent_at TEXT NOT NULL
+    );
+    CREATE INDEX webhook_attempts_event_seq ON webhook_attempts (event_seq);
+",
+];
 
 pub const LIST_LIMIT: usize = 200;
 

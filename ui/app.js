@@ -1,10 +1,10 @@
 const $ = (id) => document.getElementById(id);
-const main = document.querySelector('main');
+const main = $('inbox');
 
 const state = { list: null, open: null, view: 'html' };
 
 /** Email content only ever reaches the page as text, or inside the sandboxed frame. */
-function element(tag, properties = {}, ...children) {
+export function element(tag, properties = {}, ...children) {
     const node = Object.assign(document.createElement(tag), properties);
     node.append(...children);
 
@@ -34,7 +34,7 @@ async function attempt(action) {
     }
 }
 
-function arrived(timestamp) {
+export function arrived(timestamp) {
     const date = new Date(timestamp);
     const isToday = date.toDateString() === new Date().toDateString();
 
@@ -50,7 +50,10 @@ function size(bytes) {
     return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-const selected = () => decodeURIComponent(location.hash.slice(1));
+/** The webhooks have the page while the address starts with `#webhooks`. */
+export const isShowingWebhooks = () => /^#webhooks(\/|$)/.test(location.hash);
+
+const selected = () => (isShowingWebhooks() ? '' : decodeURIComponent(location.hash.slice(1)));
 
 let latestList = 0;
 
@@ -256,7 +259,7 @@ $('search').addEventListener('input', () => {
 window.addEventListener('hashchange', () => attempt(loadEmail));
 
 // `open` also fires after the server comes back, to catch up on what was missed...
-const changes = new EventSource('/inbox/changes');
+export const changes = new EventSource('/inbox/changes');
 changes.addEventListener('open', () => attempt(loadList));
 changes.addEventListener('message', () => attempt(loadList));
 changes.addEventListener('error', () => attempt(loadList));

@@ -1,6 +1,6 @@
 # Postbox
 
-Postbox catches email your apps send through the [Resend](https://resend.com) API and shows it in a local inbox. Nothing is delivered.
+Postbox catches email your apps send through the [Resend](https://resend.com) API and shows it in a local inbox. Nothing is delivered. It also sends your apps the [webhooks](#webhooks) Resend would.
 
 ## Install
 
@@ -70,6 +70,32 @@ fn mail(env: &Env) -> Mail {
 
 Without `RESEND_BASE_URL`, as in production, email goes to Resend as usual.
 
+## Webhooks
+
+Open **Webhooks** in Postbox, add your app's endpoint, and put the signing secret it shows in your app's `.env`. Resend's package for Laravel listens at `/resend/webhook` and reads `RESEND_WEBHOOK_SECRET`. Apps can also manage webhooks through [Resend's API](https://resend.com/docs/api-reference/webhooks/create-webhook), which Postbox supports in full.
+
+Which address to use depends on where Postbox and your app run:
+
+| Postbox | App | Endpoint |
+| --- | --- | --- |
+| Program | On your computer | `http://localhost:8000/resend/webhook` |
+| Program | In Sail | `http://localhost/resend/webhook` |
+| In the app's `compose.yaml` | In Sail | `http://laravel.test/resend/webhook` |
+| Installed in Docker | On your computer | `http://host.docker.internal:8000/resend/webhook` |
+
+For the last one on Linux, the app has to accept connections from Docker, such as with `php artisan serve --host=0.0.0.0`.
+
+Sending an email causes `email.sent` and `email.delivered`. [Resend's test addresses](https://resend.com/docs/dashboard/emails/send-test-emails) work too: `bounced@resend.dev`, `complained@resend.dev` and `suppressed@resend.dev`, with or without a `+label`.
+
+Send any other event yourself:
+
+- From an email, for events about it, such as `email.opened`.
+- From a webhook's page, for all 37 of Resend's event types. You can edit the data first.
+
+Events are signed and retried as Resend does it, and you can see what your app answered and send an event again. Unlike Resend, Postbox accepts `http` endpoints and never turns off one that keeps failing.
+
+Resend's documentation says `email.scheduled`, `email.failed` and `email.suppressed` have no `message_id`, so Postbox leaves it out. Resend's Rust package (0.42.0) requires it and can't read those three.
+
 ## Settings
 
 | Option | Variable | Default |
@@ -82,13 +108,16 @@ There is no login. Anyone who can reach the address can read every email, so thi
 
 ## What works
 
-`POST /emails` and `POST /emails/batch`, with any API key. Every other Resend endpoint answers `404`. Idempotency keys are ignored, scheduled emails appear straight away, and templates show their ID and variables rather than a rendered body.
+`POST /emails`, `POST /emails/batch` and everything under `/webhooks`, with any API key. Every other Resend endpoint answers `404`. Idempotency keys are ignored, scheduled emails appear straight away, and templates show their ID and variables rather than a rendered body.
 
 ## Code
 
 - `src/resend.rs`: the Resend API
+- `src/webhooks.rs`: the webhook API
+- `src/events.rs` and `src/events.json`: the events, with an example of each
+- `src/delivery.rs`: signs, sends and retries events
 - `src/inbox.rs`: the inbox page and its endpoints
-- `src/store.rs`: the SQLite database
+- `src/store.rs` and `src/store/`: the SQLite database
 - `ui/`: the page, built into the binary
 
 Run the tests with `cargo test`. There is no build step for the page. To release, update `version` in `Cargo.toml` and `install.sh` and the versions above, then push a matching tag. GitHub Actions tests it and publishes the Docker image for x86-64 and ARM64 to `ghcr.io/trexrusty/postbox`.

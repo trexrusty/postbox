@@ -28,6 +28,7 @@ pub fn routes() -> Router<App> {
         .route("/", get(page))
         .route("/inbox/app.css", get(stylesheet))
         .route("/inbox/app.js", get(script))
+        .route("/inbox/webhooks.js", get(webhooks_script))
         .route("/inbox/changes", get(changes))
         .route("/inbox/emails", get(index).delete(clear))
         .route("/inbox/emails/{email}", get(show).delete(destroy))
@@ -51,6 +52,10 @@ async fn stylesheet() -> impl IntoResponse {
 
 async fn script() -> impl IntoResponse {
     asset("text/javascript; charset=utf-8", include_str!("../ui/app.js"))
+}
+
+async fn webhooks_script() -> impl IntoResponse {
+    asset("text/javascript; charset=utf-8", include_str!("../ui/webhooks.js"))
 }
 
 fn asset(content_type: &'static str, body: &'static str) -> impl IntoResponse {
