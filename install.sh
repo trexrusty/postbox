@@ -9,7 +9,7 @@
 #   ... | sh -s -- --program
 set -eu
 
-version=v0.1.1
+version=v0.2.0
 repository=https://github.com/trexrusty/postbox
 image="ghcr.io/trexrusty/postbox:${version#v}"
 
