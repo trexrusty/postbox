@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const main = $('inbox');
 
-const state = { list: null, open: null, view: 'html' };
+export const state = { list: null, open: null, view: 'html', box: '' };
 
 /** Email content only ever reaches the page as text, or inside the sandboxed frame. */
 export function element(tag, properties = {}, ...children) {
@@ -55,12 +55,16 @@ export const isShowingWebhooks = () => /^#webhooks(\/|$)/.test(location.hash);
 
 const selected = () => (isShowingWebhooks() ? '' : decodeURIComponent(location.hash.slice(1)));
 
+/** Who an email is to when your app sent it, or from when your app received it. */
+const party = (email) => (email.received ? `From ${email.sender}` : `To ${email.recipients}`);
+
 let latestList = 0;
 
 async function loadList() {
     const turn = ++latestList;
     const search = $('search').value.trim();
-    const list = await (await request(`?q=${encodeURIComponent(search)}`)).json();
+    const box = state.box && `&received=${state.box}`;
+    const list = await (await request(`?q=${encodeURIComponent(search)}${box}`)).json();
     // A slower, older search must not replace a newer one...
     if (turn !== latestList) return;
 
@@ -70,14 +74,15 @@ async function loadList() {
 
 function renderList(search) {
     const { total, unread, emails } = state.list;
-    const isEmpty = total === 0 && !search;
+    const isEmpty = total === 0 && !search && !state.box;
 
     document.title = unread ? `(${unread}) Postbox` : 'Postbox';
     main.classList.toggle('empty', isEmpty);
     $('setup').hidden = !isEmpty;
-    $('clear').hidden = isEmpty;
 
     if (total === 0 && search) notify('No emails match your search.');
+    else if (total === 0 && state.box === 'true') notify('Your app hasn’t received any email. Choose New email to write to it.');
+    else if (total === 0 && state.box) notify('Your app hasn’t sent any email.');
     else if (total > emails.length) notify(`Showing the newest ${emails.length} of ${total}. Search to find older ones.`);
     else notify('');
 
@@ -87,7 +92,7 @@ function renderList(search) {
             const link = element(
                 'a',
                 { href: `#${email.id}`, className: email.read ? '' : 'unread' },
-                element('span', { className: 'to', textContent: `To ${email.recipients}` }),
+                element('span', { className: 'to', textContent: party(email) }),
                 element('time', { dateTime: email.created_at, textContent: arrived(email.created_at) }),
                 element('span', { className: 'title', textContent: email.subject || 'No subject' }),
                 element('span', { className: 'preview', textContent: email.preview }),
@@ -111,7 +116,16 @@ async function loadEmail() {
     }
     if (!id) return closeEmail();
     if (state.open?.email.id === id) return;
+    await fetchEmail(id, renderEmail);
+}
 
+/** Your app may have answered the open email since. */
+async function refreshConversation() {
+    const id = state.open?.email.id;
+    if (id) await fetchEmail(id, renderConversation);
+}
+
+async function fetchEmail(id, render) {
     const response = await request(`/${encodeURIComponent(id)}`);
     if (selected() !== id) return;
     if (response.status === 404) {
@@ -120,7 +134,7 @@ async function loadEmail() {
     }
 
     state.open = await response.json();
-    if (selected() === id) renderEmail();
+    if (selected() === id) render();
 }
 
 function closeEmail() {
@@ -132,22 +146,23 @@ function closeEmail() {
 }
 
 function renderEmail() {
-    const { email, request } = state.open;
+    const { email, api } = state.open;
+    const headers = email.received ? api.headers : {};
     const list = (value) => (Array.isArray(value) ? value.join(', ') : value);
     const when = new Date(email.created_at);
 
     $('subject').textContent = email.subject || 'No subject';
     $('addresses').replaceChildren(
         ...[
-            ['From', request.from],
-            ['To', list(request.to)],
-            ['Cc', list(request.cc)],
-            ['Bcc', list(request.bcc)],
-            ['Reply to', list(request.reply_to)],
-            ['Scheduled for', request.scheduled_at],
-            ['Template', request.template?.id],
-            ['Topic', request.topic_id],
-            ['Tags', request.tags?.map((tag) => `${tag.name}: ${tag.value}`).join(', ')],
+            ['From', headers.from ?? api.from],
+            ['To', headers.to ?? list(api.to)],
+            ['Cc', headers.cc ?? list(api.cc)],
+            ['Bcc', list(api.bcc)],
+            ['Reply to', list(api.reply_to)],
+            ['Scheduled for', api.scheduled_at],
+            ['Template', api.template?.id],
+            ['Topic', api.topic_id],
+            ['Tags', api.tags?.map((tag) => `${tag.name}: ${tag.value}`).join(', ')],
         ]
             .filter(([, value]) => value)
             .flatMap(([name, value]) => [
@@ -177,14 +192,37 @@ function renderEmail() {
         ),
     );
 
+    $('api-view').textContent = email.received ? 'API response' : 'API request';
+    $('email').dispatchEvent(new Event('opened'));
+    renderConversation();
     $('email').hidden = false;
     $('unselected').hidden = true;
     main.classList.add('reading');
     renderBody();
 }
 
+function renderConversation() {
+    const { email, conversation } = state.open;
+
+    $('conversation').hidden = conversation.length < 2;
+    $('conversation').firstElementChild.replaceChildren(
+        ...conversation.map((message) => {
+            const link = element(
+                'a',
+                { href: `#${message.id}` },
+                element('span', { textContent: message.sender }),
+                element('span', { className: 'preview', textContent: message.preview }),
+                element('time', { dateTime: message.created_at, textContent: arrived(message.created_at) }),
+            );
+            if (message.id === email.id) link.setAttribute('aria-current', 'true');
+
+            return element('li', {}, link);
+        }),
+    );
+}
+
 function renderBody() {
-    const { email, request } = state.open;
+    const { email, api } = state.open;
     const isAvailable = { html: email.html, text: email.text, source: email.html, request: true };
     const view = isAvailable[state.view] ? state.view : ['html', 'text', 'request'].find((name) => isAvailable[name]);
 
@@ -200,7 +238,7 @@ function renderBody() {
         frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
         $('body').replaceChildren(frame);
     } else {
-        const content = { text: email.text, source: email.html, request: JSON.stringify(request, null, 4) };
+        const content = { text: email.text, source: email.html, request: JSON.stringify(api, null, 4) };
         $('body').replaceChildren(element('pre', { textContent: content[view] }));
     }
 }
@@ -250,6 +288,14 @@ $('clear').addEventListener('click', () =>
     }),
 );
 
+$('boxes').addEventListener('click', ({ target }) => {
+    const button = target.closest('[data-box]');
+    if (!button) return;
+    state.box = button.dataset.box;
+    for (const other of $('boxes').querySelectorAll('[data-box]')) other.setAttribute('aria-pressed', String(other === button));
+    attempt(loadList);
+});
+
 let typing;
 $('search').addEventListener('input', () => {
     clearTimeout(typing);
@@ -261,7 +307,10 @@ window.addEventListener('hashchange', () => attempt(loadEmail));
 // `open` also fires after the server comes back, to catch up on what was missed...
 export const changes = new EventSource('/inbox/changes');
 changes.addEventListener('open', () => attempt(loadList));
-changes.addEventListener('message', () => attempt(loadList));
+changes.addEventListener('message', () => {
+    attempt(loadList);
+    attempt(refreshConversation);
+});
 changes.addEventListener('error', () => attempt(loadList));
 
 attempt(loadEmail);

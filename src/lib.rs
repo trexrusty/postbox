@@ -1,9 +1,11 @@
 //! Postbox accepts email the way Resend's API does, and shows it in a local inbox instead of
 //! delivering it.
 
+mod address;
 pub mod delivery;
 pub mod events;
 pub mod inbox;
+pub mod receiving;
 pub mod resend;
 mod server;
 pub mod store;
@@ -59,6 +61,7 @@ impl App {
 pub fn router(app: App) -> Router {
     Router::new()
         .merge(inbox::routes())
+        .merge(receiving::routes())
         .merge(resend::routes())
         .merge(webhooks::routes())
         .fallback(resend::unsupported)

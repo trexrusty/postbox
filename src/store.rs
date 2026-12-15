@@ -1,5 +1,6 @@
 //! The captured emails and the webhooks, in SQLite.
 
+mod received;
 mod webhooks;
 
 use std::path::Path;
@@ -8,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Result, Row, params};
 use serde::Serialize;
 use uuid::Uuid;
 
+pub use received::ReceivedFilter;
 pub use webhooks::*;
 
 /// Each entry upgrades the database by one version. Add to the end; never change one that shipped.
@@ -76,9 +78,18 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX webhook_attempts_event_seq ON webhook_attempts (event_seq);
 ",
+    "
+    ALTER TABLE emails ADD COLUMN received INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE emails ADD COLUMN thread TEXT NOT NULL DEFAULT '';
+    UPDATE emails SET thread = id;
+    CREATE INDEX emails_thread ON emails (thread);
+",
 ];
 
 pub const LIST_LIMIT: usize = 200;
+
+const SUMMARY: &str = "SELECT id, sender, recipients, subject, preview, created_at, read, received,
+    (SELECT count(*) FROM attachments WHERE email_id = emails.id) AS attachments FROM emails";
 
 pub struct Store {
     db: Connection,
@@ -94,6 +105,10 @@ pub struct NewEmail {
     pub text: Option<String>,
     /// The request as JSON, without the attachments' contents.
     pub request: String,
+    /// Whether the application receives this email, rather than having sent it.
+    pub received: bool,
+    /// The IDs of the emails this one answers, closest first.
+    pub references: Vec<String>,
     pub attachments: Vec<NewAttachment>,
 }
 
@@ -115,6 +130,7 @@ pub struct Summary {
     pub preview: String,
     pub created_at: String,
     pub read: bool,
+    pub received: bool,
     pub attachments: u32,
 }
 
@@ -133,6 +149,9 @@ pub struct Email {
     pub html: Option<String>,
     pub text: Option<String>,
     pub created_at: String,
+    pub received: bool,
+    #[serde(skip)]
+    pub thread: String,
     #[serde(skip)]
     pub request: String,
     pub attachments: Vec<Attachment>,
@@ -189,9 +208,23 @@ impl Store {
 
         for email in emails {
             let id = Uuid::new_v4().to_string();
+            let mut thread = None;
+            for reference in &email.references {
+                thread = tx
+                    .query_row("SELECT thread FROM emails WHERE id = ?1", [reference], |row| {
+                        row.get::<_, String>(0)
+                    })
+                    .optional()?;
+                if thread.is_some() {
+                    break;
+                }
+            }
+
+            // Whoever wrote an email for the application to receive has read it...
             tx.execute(
-                "INSERT INTO emails (id, sender, recipients, subject, preview, html, text, request, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO emails (id, sender, recipients, subject, preview, html, text, request, created_at,
+                     received, read, thread)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)",
                 params![
                     id,
                     email.sender,
@@ -201,7 +234,9 @@ impl Store {
                     email.html,
                     email.text,
                     email.request,
-                    created_at
+                    created_at,
+                    email.received,
+                    thread.as_ref().unwrap_or(&id)
                 ],
             )?;
 
@@ -228,9 +263,9 @@ impl Store {
         Ok(ids)
     }
 
-    /// The newest emails whose addresses, subject or body contain `search`.
-    pub fn list(&self, search: &str) -> Result<List> {
-        const MATCHES: &str = "(?1 = '%%' OR sender LIKE ?1 ESCAPE '\\' OR recipients LIKE ?1 ESCAPE '\\'
+    /// The newest emails whose addresses, subject or body contain `search`, and that were `received` or not.
+    pub fn list(&self, search: &str, received: Option<bool>) -> Result<List> {
+        const MATCHES: &str = "(?2 IS NULL OR received = ?2) AND (?1 = '%%' OR sender LIKE ?1 ESCAPE '\\' OR recipients LIKE ?1 ESCAPE '\\'
             OR subject LIKE ?1 ESCAPE '\\' OR preview LIKE ?1 ESCAPE '\\' OR text LIKE ?1 ESCAPE '\\'
             OR html LIKE ?1 ESCAPE '\\')";
         let escaped = search.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
@@ -238,7 +273,7 @@ impl Store {
 
         let total = self.db.query_row(
             &format!("SELECT count(*) FROM emails WHERE {MATCHES}"),
-            [&pattern],
+            params![pattern, received],
             |row| row.get(0),
         )?;
         let unread = self
@@ -247,60 +282,44 @@ impl Store {
         let emails = self
             .db
             .prepare(&format!(
-                "SELECT id, sender, recipients, subject, preview, created_at, read,
-                     (SELECT count(*) FROM attachments WHERE email_id = emails.id) AS attachments
-                 FROM emails WHERE {MATCHES} ORDER BY seq DESC LIMIT {LIST_LIMIT}"
+                "{SUMMARY} WHERE {MATCHES} ORDER BY seq DESC LIMIT {LIST_LIMIT}"
             ))?
-            .query_map([&pattern], |row| {
-                Ok(Summary {
-                    id: row.get("id")?,
-                    sender: row.get("sender")?,
-                    recipients: row.get("recipients")?,
-                    subject: row.get("subject")?,
-                    preview: row.get("preview")?,
-                    created_at: row.get("created_at")?,
-                    read: row.get("read")?,
-                    attachments: row.get("attachments")?,
-                })
-            })?
+            .query_map(params![pattern, received], summary)?
             .collect::<Result<_>>()?;
 
         Ok(List { total, unread, emails })
     }
 
+    /// Every email in a conversation, oldest first.
+    pub fn conversation(&self, thread: &str) -> Result<Vec<Summary>> {
+        self.db
+            .prepare(&format!("{SUMMARY} WHERE thread = ?1 ORDER BY seq"))?
+            .query_map([thread], summary)?
+            .collect()
+    }
+
     pub fn find(&self, id: &str) -> Result<Option<Email>> {
         let email = self
             .db
-            .query_row(
-                "SELECT id, subject, html, text, created_at, request FROM emails WHERE id = ?1",
-                [id],
-                |row| {
-                    Ok(Email {
-                        id: row.get("id")?,
-                        subject: row.get("subject")?,
-                        html: row.get("html")?,
-                        text: row.get("text")?,
-                        created_at: row.get("created_at")?,
-                        request: row.get("request")?,
-                        attachments: Vec::new(),
-                    })
-                },
-            )
+            .query_row("SELECT * FROM emails WHERE id = ?1", [id], email)
             .optional()?;
         let Some(mut email) = email else {
             return Ok(None);
         };
 
-        email.attachments = self
-            .db
+        email.attachments = self.attachments(id)?;
+
+        Ok(Some(email))
+    }
+
+    fn attachments(&self, email: &str) -> Result<Vec<Attachment>> {
+        self.db
             .prepare(
                 "SELECT id, filename, content_type, content_id, url, size FROM attachments
                  WHERE email_id = ?1 ORDER BY seq",
             )?
-            .query_map([id], attachment)?
-            .collect::<Result<_>>()?;
-
-        Ok(Some(email))
+            .query_map([email], attachment)?
+            .collect()
     }
 
     /// Returns whether the email was unread.
@@ -339,6 +358,35 @@ impl Store {
         // Give the space attachments took back to the disk...
         self.db.execute_batch("VACUUM")
     }
+}
+
+/// Everything but the attachments, which have their own table.
+fn email(row: &Row) -> Result<Email> {
+    Ok(Email {
+        id: row.get("id")?,
+        subject: row.get("subject")?,
+        html: row.get("html")?,
+        text: row.get("text")?,
+        created_at: row.get("created_at")?,
+        received: row.get("received")?,
+        thread: row.get("thread")?,
+        request: row.get("request")?,
+        attachments: Vec::new(),
+    })
+}
+
+fn summary(row: &Row) -> Result<Summary> {
+    Ok(Summary {
+        id: row.get("id")?,
+        sender: row.get("sender")?,
+        recipients: row.get("recipients")?,
+        subject: row.get("subject")?,
+        preview: row.get("preview")?,
+        created_at: row.get("created_at")?,
+        read: row.get("read")?,
+        received: row.get("received")?,
+        attachments: row.get("attachments")?,
+    })
 }
 
 fn attachment(row: &Row) -> Result<Attachment> {

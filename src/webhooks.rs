@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::events::{EXAMPLES, Event, SentEmail};
+use crate::receiving;
 use crate::resend::{Rejection, authorize, error, parse};
 use crate::store::{Cursor, Page, Paged, WebhookChanges};
 use crate::{App, Failure};
@@ -206,13 +207,20 @@ async fn send_for_email(State(app): State<App>, Path(email): Path<String>, Json(
     let Some(email) = app.store().find(&email)? else {
         return Ok(missing("Email"));
     };
-    let sent = SentEmail {
-        id: &email.id,
-        created_at: email.created_at.parse()?,
-        request: &serde_json::from_str(&email.request)?,
+    let event = if email.received {
+        (kind == "email.received")
+            .then(|| receiving::event(&email))
+            .transpose()?
+    } else {
+        SentEmail {
+            id: &email.id,
+            created_at: email.created_at.parse()?,
+            request: &serde_json::from_str(&email.request)?,
+        }
+        .event(&kind)
     };
-    let Some(event) = sent.event(&kind) else {
-        return Ok(Rejection::invalid(format!("`{kind}` isn't an event for a sent email.")).into_response());
+    let Some(event) = event else {
+        return Ok(Rejection::invalid(format!("`{kind}` isn't an event for this email.")).into_response());
     };
     let webhooks = app.publish(&[event])?;
     app.changed();
@@ -265,14 +273,14 @@ fn changes(body: &[u8]) -> Result<WebhookChanges, Rejection> {
 }
 
 #[derive(Deserialize)]
-struct Paging {
+pub(crate) struct Paging {
     limit: Option<String>,
     after: Option<String>,
     before: Option<String>,
 }
 
 impl Paging {
-    fn page(self) -> Result<Page, Rejection> {
+    pub(crate) fn page(self) -> Result<Page, Rejection> {
         let limit = match self.limit {
             None => 20,
             Some(limit) => limit
@@ -301,7 +309,7 @@ impl Paging {
     }
 }
 
-fn object(name: &str, value: &impl Serialize) -> Response {
+pub(crate) fn object(name: &str, value: &impl Serialize) -> Response {
     #[derive(Serialize)]
     struct Object<'a, T> {
         object: &'a str,
@@ -312,13 +320,13 @@ fn object(name: &str, value: &impl Serialize) -> Response {
     Json(Object { object: name, value }).into_response()
 }
 
-fn list<T: Serialize>(page: Option<Paged<T>>) -> Response {
+pub(crate) fn list<T: Serialize>(page: Option<Paged<T>>) -> Response {
     match page {
         Some(page) => object("list", &page),
         None => Rejection::invalid("The `after` or `before` ID doesn't exist.").into_response(),
     }
 }
 
-fn missing(what: &str) -> Response {
+pub(crate) fn missing(what: &str) -> Response {
     error(StatusCode::NOT_FOUND, "not_found", format!("{what} not found"))
 }

@@ -11,12 +11,12 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
-use crate::events::SentEmail;
+use crate::events::{SentEmail, mentioned};
 use crate::store::{NewAttachment, NewEmail};
 use crate::{App, Failure};
 
 /// Resend accepts 40 MB of attachments, which base64 makes a third larger.
-const MAX_BODY: usize = 60 * 1024 * 1024;
+pub(crate) const MAX_BODY: usize = 60 * 1024 * 1024;
 const MAX_BATCH: usize = 100;
 
 pub fn routes() -> Router<App> {
@@ -225,6 +225,13 @@ fn capture(mut raw: Value) -> Result<NewEmail, Rejection> {
         }
     }
 
+    let header = |wanted: &str| {
+        let headers = raw.get("headers")?.as_object()?;
+        let (_, value) = headers.iter().find(|(name, _)| name.eq_ignore_ascii_case(wanted))?;
+        value.as_str()
+    };
+    let references = references(header("in-reply-to"), header("references"));
+
     let preview = match (&request.text, &request.html) {
         (Some(text), _) if !text.trim().is_empty() => snippet(text),
         (_, Some(html)) => snippet(&visible_text(html)),
@@ -239,6 +246,8 @@ fn capture(mut raw: Value) -> Result<NewEmail, Rejection> {
         html: request.html.filter(|html| !html.is_empty()),
         text: request.text.filter(|text| !text.is_empty()),
         request: raw.to_string(),
+        received: false,
+        references,
         attachments,
     })
 }
@@ -287,7 +296,15 @@ fn attachment(file: File) -> NewAttachment {
     }
 }
 
-fn snippet(text: &str) -> String {
+/// The emails that these headers say an email answers, closest first.
+pub(crate) fn references(in_reply_to: Option<&str>, references: Option<&str>) -> Vec<String> {
+    let direct = in_reply_to.into_iter().flat_map(mentioned);
+    let earlier = references.into_iter().flat_map(|header| mentioned(header).rev());
+
+    direct.chain(earlier).map(str::to_owned).collect()
+}
+
+pub(crate) fn snippet(text: &str) -> String {
     let mut snippet = String::new();
 
     for word in text.split_whitespace() {
@@ -303,8 +320,11 @@ fn snippet(text: &str) -> String {
     snippet.chars().take(160).collect()
 }
 
-/// The words of an HTML email, roughly: enough for a one-line preview.
-fn visible_text(html: &str) -> String {
+/// The words of an HTML email, roughly, with each block on a line of its own.
+pub(crate) fn visible_text(html: &str) -> String {
+    const INLINE: [&str; 13] = [
+        "a", "abbr", "b", "code", "em", "font", "i", "mark", "s", "small", "span", "strong", "u",
+    ];
     let mut text = String::new();
     let mut rest = html;
 
@@ -327,7 +347,15 @@ fn visible_text(html: &str) -> String {
         } else {
             rest.find('>').map(|at| at + 1)
         };
-        text.push(' ');
+        let name: String = rest[1..]
+            .trim_start_matches('/')
+            .chars()
+            .take_while(char::is_ascii_alphanumeric)
+            .collect();
+        let is_inline = INLINE.iter().any(|tag| name.eq_ignore_ascii_case(tag)) || rest.starts_with("<!--");
+        if !is_inline {
+            text.push('\n');
+        }
         rest = end.map_or("", |end| &rest[end..]);
     }
     text.push_str(rest);
@@ -352,9 +380,9 @@ mod tests {
     #[test]
     fn previews_skip_markup_styles_and_comments() {
         let html = "<html><head><title>No</title><STYLE>p { color: red }</STYLE></head>\
-                    <body><!-- hidden > --><p>Fish &amp; chips</p><p>for £5 <b>today</b></p></body>";
+                    <body><!-- hidden > --><p>Fish &amp; chips</p><p>for £5 <b>today</b>!</p></body>";
 
-        assert_eq!(snippet(&visible_text(html)), "Fish & chips for £5 today");
+        assert_eq!(snippet(&visible_text(html)), "Fish & chips for £5 today!");
         assert_eq!(snippet(&visible_text("broken <a href='")), "broken");
     }
 }

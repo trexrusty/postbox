@@ -9,6 +9,8 @@ use serde_json::{Map, Value, json};
 pub static EXAMPLES: LazyLock<Map<String, Value>> =
     LazyLock::new(|| serde_json::from_str(include_str!("events.json")).expect("events.json is valid"));
 
+const MESSAGE_HOST: &str = "postbox.local";
+
 pub struct Event {
     pub kind: String,
     pub payload: String,
@@ -94,7 +96,7 @@ impl SentEmail<'_> {
             "subject": self.request["subject"],
         });
         if !["email.scheduled", "email.failed", "email.suppressed"].contains(&kind) {
-            data["message_id"] = format!("<{}@postbox.local>", self.id).into();
+            data["message_id"] = message_id(self.id).into();
         }
         if let Some(template) = self.request["template"]["id"].as_str() {
             data["template_id"] = template.into();
@@ -132,6 +134,20 @@ fn test_address(address: &str) -> Option<String> {
     let (name, _) = address.split_once('@').filter(|(_, domain)| *domain == "resend.dev")?;
 
     Some(name.split('+').next()?.to_owned())
+}
+
+/// The `Message-ID` of an email in Postbox, which replies refer to.
+pub fn message_id(id: &str) -> String {
+    format!("<{id}@{MESSAGE_HOST}>")
+}
+
+/// The IDs of the emails in Postbox that an `In-Reply-To` or `References` header mentions.
+pub fn mentioned(header: &str) -> impl DoubleEndedIterator<Item = &str> {
+    header.split_whitespace().filter_map(|id| {
+        id.trim_matches(['<', '>', ','])
+            .strip_suffix(MESSAGE_HOST)?
+            .strip_suffix('@')
+    })
 }
 
 pub fn timestamp(time: Timestamp) -> String {

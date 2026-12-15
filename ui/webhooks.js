@@ -1,4 +1,4 @@
-import { arrived, changes, element, isShowingWebhooks } from '/inbox/app.js';
+import { arrived, changes, element, isShowingWebhooks, state as inbox } from '/inbox/app.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -258,11 +258,20 @@ function renderExamples() {
     $('example-type').replaceChildren(
         ...groups.map(([name, group]) => element('optgroup', { label: title(name) }, ...group.map(option))),
     );
-    $('email-event-type').replaceChildren(
-        ...types.filter((type) => type.startsWith('email.') && type !== 'email.received').map(option),
-    );
-    $('email-event-type').value = 'email.opened';
+    renderEmailEvents();
 }
+
+/** The events that can happen to the open email. */
+function renderEmailEvents() {
+    const isReceived = Boolean(inbox.open?.email.received);
+    const types = Object.keys(state.examples).filter(
+        (type) => type.startsWith('email.') && (type === 'email.received') === isReceived,
+    );
+    $('email-event-type').replaceChildren(...types.map(option));
+    if (!isReceived) $('email-event-type').value = 'email.opened';
+}
+
+$('email').addEventListener('opened', renderEmailEvents);
 
 $('webhook-events').addEventListener('change', countEvents);
 

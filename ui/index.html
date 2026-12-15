@@ -8,18 +8,25 @@
         <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' width='12' height='16' rx='3' fill='%23c8102e'/%3E%3Crect x='4' y='5' width='8' height='2' fill='%23fff'/%3E%3C/svg%3E">
         <link rel="stylesheet" href="/inbox/app.css">
         <script type="module" src="/inbox/app.js"></script>
+        <script type="module" src="/inbox/compose.js"></script>
         <script type="module" src="/inbox/webhooks.js"></script>
     </head>
     <body>
         <header class="bar">
             <a class="brand" href="#">Postbox</a>
             <input id="search" type="search" placeholder="Search emails" aria-label="Search emails" autocomplete="off">
-            <button id="clear" type="button" hidden>Delete all</button>
+            <button id="write" type="button">New email</button>
             <a id="webhooks-link" href="#webhooks">Webhooks</a>
         </header>
 
         <main id="inbox">
             <nav class="list" aria-label="Emails">
+                <div id="boxes" role="group" aria-label="Show">
+                    <button type="button" data-box="" aria-pressed="true">All</button>
+                    <button type="button" data-box="false" aria-pressed="false">Sent</button>
+                    <button type="button" data-box="true" aria-pressed="false">Received</button>
+                    <button id="clear" type="button">Delete all</button>
+                </div>
                 <p id="notice" role="status" hidden></p>
                 <ol id="emails"></ol>
             </nav>
@@ -27,6 +34,7 @@
             <section id="setup" class="setup" hidden>
                 <h1>No email yet</h1>
                 <p>Point an app at this address, then send an email from it. Any API key works, and nothing is delivered.</p>
+                <p>To test an app that receives email, choose <strong>New email</strong> and write to it.</p>
                 <h2>Laravel, in <code>.env</code></h2>
                 <pre><code id="setup-env"></code></pre>
                 <h2>Laravel for Rust also needs this in <code>src/config/mail.rs</code></h2>
@@ -56,14 +64,19 @@
                         </g>
                     </svg>
                     <ul id="attachments" aria-label="Attachments"></ul>
+                    <nav id="conversation" aria-label="Conversation" hidden><ol></ol></nav>
                 </header>
 
                 <div class="tools">
+                    <div id="replies">
+                        <button id="reply" type="button">Reply</button>
+                        <button id="reply-all" type="button">Reply all</button>
+                    </div>
                     <div id="views" role="group" aria-label="View">
                         <button type="button" data-view="html">HTML</button>
                         <button type="button" data-view="text">Text</button>
                         <button type="button" data-view="source">HTML source</button>
-                        <button type="button" data-view="request">API request</button>
+                        <button id="api-view" type="button" data-view="request">API request</button>
                     </div>
                     <label id="narrow-label"><input id="narrow" type="checkbox"> Phone width</label>
                     <button id="delete" type="button">Delete</button>
@@ -131,5 +144,34 @@
             </section>
         </main>
         <p id="webhook-notice" role="alert" hidden></p>
+
+        <dialog id="compose" aria-labelledby="compose-title">
+            <form id="compose-form">
+                <h2 id="compose-title"></h2>
+                <div class="fields">
+                    <label for="compose-from">From</label>
+                    <input id="compose-from" required autocomplete="off" placeholder="Ada &lt;ada@example.com&gt;">
+                    <label for="compose-to">To</label>
+                    <input id="compose-to" required autocomplete="off" placeholder="support@yourapp.com">
+                    <label for="compose-cc">Cc</label>
+                    <input id="compose-cc" autocomplete="off">
+                    <label for="compose-subject">Subject</label>
+                    <input id="compose-subject" autocomplete="off">
+                </div>
+                <textarea id="compose-text" rows="10" aria-label="Message"></textarea>
+                <details id="compose-original" hidden>
+                    <summary>The original email is quoted below your reply</summary>
+                    <pre id="compose-quote"></pre>
+                </details>
+                <label for="compose-files">Attachments</label>
+                <input id="compose-files" type="file" multiple>
+                <p id="compose-error" role="alert" hidden></p>
+                <div class="actions">
+                    <button id="compose-send" class="main-action">Send</button>
+                    <button id="compose-cancel" type="button">Cancel</button>
+                </div>
+            </form>
+        </dialog>
+        <p id="compose-result" role="status" hidden></p>
     </body>
 </html>

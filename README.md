@@ -1,6 +1,6 @@
 # Postbox
 
-Postbox catches email your apps send through the [Resend](https://resend.com) API and shows it in a local inbox. Nothing is delivered. It also sends your apps the [webhooks](#webhooks) Resend would.
+Postbox catches email your apps send through the [Resend](https://resend.com) API and shows it in a local inbox. Nothing is delivered. You can [write to your apps and reply](#receiving-email) to what they send, and it sends them the [webhooks](#webhooks) Resend would.
 
 ## Install
 
@@ -96,6 +96,25 @@ Events are signed and retried as Resend does it, and you can see what your app a
 
 Resend's documentation says `email.scheduled`, `email.failed` and `email.suppressed` have no `message_id`, so Postbox leaves it out. Resend's Rust package (0.42.0) requires it and can't read those three.
 
+## Receiving email
+
+Choose **New email** to write to your app, or **Reply** on an email it sent. The addresses can be made up. Postbox then:
+
+1. Sends `email.received` to the [webhooks](#webhooks) that listen for it, so add one first.
+2. Answers Resend's [receiving API](https://resend.com/docs/api-reference/emails/retrieve-received-email), which your app reads the body, headers and attachments from.
+
+Replies quote the original and carry the `In-Reply-To` and `References` headers a mail app would send. Emails in a conversation are shown together. For your app's answers to join it, they need an `In-Reply-To` header with the `message_id` of the email they answer, [as with Resend](https://resend.com/docs/dashboard/receiving/reply-to-emails).
+
+Automated tests can write an email without the page:
+
+```shell
+curl http://localhost:8026/inbox/received --json '{"from":"Ada <ada@example.com>","to":"support@example.com","subject":"Hello","text":"It works"}'
+```
+
+It also accepts `cc`, `in_reply_to` with an email's ID, and `attachments`, each with a `filename` and base64 `content`.
+
+Postbox can't receive email from the internet. SPF, DKIM and DMARC always pass, and download links don't expire.
+
 ## Settings
 
 | Option | Variable | Default |
@@ -108,11 +127,12 @@ There is no login. Anyone who can reach the address can read every email, so thi
 
 ## What works
 
-`POST /emails`, `POST /emails/batch` and everything under `/webhooks`, with any API key. Every other Resend endpoint answers `404`. Idempotency keys are ignored, scheduled emails appear straight away, and templates show their ID and variables rather than a rendered body.
+`POST /emails`, `POST /emails/batch` and everything under `/emails/receiving` and `/webhooks`, with any API key. Every other Resend endpoint answers `404`. Idempotency keys are ignored, scheduled emails appear straight away, and templates show their ID and variables rather than a rendered body.
 
 ## Code
 
 - `src/resend.rs`: the Resend API
+- `src/receiving.rs`: writing emails to an app, and the receiving API
 - `src/webhooks.rs`: the webhook API
 - `src/events.rs` and `src/events.json`: the events, with an example of each
 - `src/delivery.rs`: signs, sends and retries events

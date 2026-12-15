@@ -340,7 +340,7 @@ impl Store {
     }
 
     /// One page of a table, newest first. `scope` is SQL that `parent` is `?1` of.
-    fn page<T>(
+    pub(super) fn page<T>(
         &self,
         table: &str,
         scope: &str,

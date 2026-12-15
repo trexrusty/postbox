@@ -3,7 +3,7 @@
 use std::convert::Infallible;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tokio_stream::wrappers::BroadcastStream;
 
 use crate::store::{Attachment, Email};
-use crate::{App, Failure, resend};
+use crate::{App, Failure, receiving, resend};
 
 const PAGE_POLICY: &str =
     "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
@@ -28,6 +28,7 @@ pub fn routes() -> Router<App> {
         .route("/", get(page))
         .route("/inbox/app.css", get(stylesheet))
         .route("/inbox/app.js", get(script))
+        .route("/inbox/compose.js", get(compose_script))
         .route("/inbox/webhooks.js", get(webhooks_script))
         .route("/inbox/changes", get(changes))
         .route("/inbox/emails", get(index).delete(clear))
@@ -52,6 +53,10 @@ async fn stylesheet() -> impl IntoResponse {
 
 async fn script() -> impl IntoResponse {
     asset("text/javascript; charset=utf-8", include_str!("../ui/app.js"))
+}
+
+async fn compose_script() -> impl IntoResponse {
+    asset("text/javascript; charset=utf-8", include_str!("../ui/compose.js"))
 }
 
 async fn webhooks_script() -> impl IntoResponse {
@@ -79,15 +84,16 @@ async fn changes(State(app): State<App>) -> Sse<impl Stream<Item = Result<Event,
 struct Search {
     #[serde(default)]
     q: String,
+    received: Option<bool>,
 }
 
 async fn index(State(app): State<App>, Query(search): Query<Search>) -> Result<Response, Failure> {
-    let list = app.store().list(search.q.trim())?;
+    let list = app.store().list(search.q.trim(), search.received)?;
 
     Ok(Json(list).into_response())
 }
 
-async fn show(State(app): State<App>, Path(id): Path<String>) -> Result<Response, Failure> {
+async fn show(State(app): State<App>, headers: HeaderMap, Path(id): Path<String>) -> Result<Response, Failure> {
     let (email, was_unread) = {
         let store = app.store();
         (store.find(&id)?, store.mark_read(&id)?)
@@ -99,9 +105,15 @@ async fn show(State(app): State<App>, Path(id): Path<String>) -> Result<Response
         app.changed();
     }
 
-    let request: Value = serde_json::from_str(&email.request)?;
+    let conversation = app.store().conversation(&email.thread)?;
+    // What the application sees: its own request, or what the API answers for an email it receives...
+    let api: Value = if email.received {
+        receiving::describe(&email, &headers)?
+    } else {
+        serde_json::from_str(&email.request)?
+    };
 
-    Ok(Json(json!({ "email": email, "request": request })).into_response())
+    Ok(Json(json!({ "email": email, "api": api, "conversation": conversation })).into_response())
 }
 
 async fn destroy(State(app): State<App>, Path(id): Path<String>) -> Result<Response, Failure> {

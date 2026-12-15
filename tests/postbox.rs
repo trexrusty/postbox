@@ -60,7 +60,7 @@ async fn sent_emails_appear_unread_until_opened() {
     assert_eq!(list["emails"][0]["preview"], "Hello");
 
     let shown = json(call(&app, "GET", &format!("/inbox/emails/{id}"), None).await).await;
-    assert_eq!(shown["request"]["from"], "Shop <shop@example.com>");
+    assert_eq!(shown["api"]["from"], "Shop <shop@example.com>");
     let list = json(call(&app, "GET", "/inbox/emails", None).await).await;
     assert_eq!(list["unread"], 1);
 }
@@ -107,7 +107,7 @@ async fn attachments_download_and_embedded_images_display() {
     };
     assert_eq!(files[0]["content_type"], "image/png");
     assert_eq!(files[3]["filename"], "terms.pdf");
-    assert_eq!(shown["request"]["attachments"][0]["content"], "(4 bytes)");
+    assert_eq!(shown["api"]["attachments"][0]["content"], "(4 bytes)");
 
     assert_eq!(bytes(call(&app, "GET", &url(0), None).await).await, b"logo");
     assert_eq!(bytes(call(&app, "GET", &url(1), None).await).await, [1, 2]);

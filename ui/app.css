@@ -114,8 +114,11 @@ pre {
     background: var(--paper);
 }
 
-#clear {
+#write {
     margin-left: auto;
+}
+
+#write {
     white-space: nowrap;
 }
 
@@ -379,13 +382,12 @@ main.empty .setup {
     text-decoration: none;
 }
 
-#clear[hidden] + #webhooks-link,
 .on-webhooks #webhooks-link {
     margin-left: auto;
 }
 
-.on-webhooks #search,
-.on-webhooks #clear {
+.on-webhooks #write,
+.on-webhooks #search {
     display: none;
 }
 
@@ -566,6 +568,140 @@ textarea {
     overflow: auto;
 }
 
+#boxes,
+#replies {
+    display: flex;
+    gap: 0.25rem;
+}
+
+#boxes {
+    padding: 0 1rem 0.5rem;
+}
+
+#boxes [data-box] {
+    border-color: transparent;
+    background: none;
+}
+
+#boxes [data-box]:hover {
+    border-color: var(--edge);
+}
+
+#boxes #clear {
+    margin-left: auto;
+}
+
+#boxes [aria-pressed='true'] {
+    background: var(--chosen);
+}
+
+#conversation {
+    grid-column: 1 / -1;
+    margin-top: 0.8rem;
+}
+
+#conversation a {
+    display: grid;
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
+    gap: 0.8rem;
+    padding: 0.3rem 0.6rem;
+    border-radius: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+#conversation a:hover {
+    background: color-mix(in srgb, var(--chosen) 45%, transparent);
+}
+
+#conversation a[aria-current] {
+    background: var(--chosen);
+}
+
+#conversation span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#conversation .preview,
+#conversation time {
+    color: var(--faded);
+}
+
+#compose {
+    width: min(44rem, calc(100vw - 2rem));
+    padding: 1.2rem 1.5rem;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    background: var(--paper);
+    color: inherit;
+}
+
+#compose::backdrop {
+    background: rgb(10 18 34 / 0.5);
+}
+
+#compose-form {
+    display: grid;
+    gap: 0.7rem;
+}
+
+#compose-title {
+    font-size: 1.5rem;
+    line-height: 1.2;
+}
+
+#compose .fields {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.4rem 0.8rem;
+}
+
+#compose .fields label {
+    color: var(--faded);
+}
+
+#compose .fields input {
+    min-width: 0;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--paper);
+}
+
+#compose-text {
+    font: inherit;
+}
+
+#compose-quote {
+    max-height: 12rem;
+    margin-top: 0.5rem;
+    overflow: auto;
+    color: var(--faded);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#compose-files {
+    min-width: 0;
+    max-width: 100%;
+}
+
+#compose-error {
+    color: var(--post);
+}
+
+#compose .actions {
+    margin-top: 0;
+}
+
+#compose .main-action {
+    margin-top: 0;
+}
+
+#compose-result,
 #webhook-notice {
     position: fixed;
     inset: auto 1rem 1rem auto;
@@ -574,6 +710,10 @@ textarea {
     border: 1px solid var(--post);
     border-radius: 4px;
     background: var(--paper);
+}
+
+#compose-result {
+    border-color: var(--airmail);
 }
 
 @media (max-width: 48rem) {
@@ -622,6 +762,14 @@ textarea {
     }
 
     #narrow-label {
+        display: none;
+    }
+
+    #conversation a {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    #conversation .preview {
         display: none;
     }
 }
