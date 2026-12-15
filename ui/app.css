@@ -1,0 +1,402 @@
+:root {
+    color-scheme: light dark;
+    --ink: light-dark(#17233c, #e4e9f2);
+    --faded: light-dark(#5a6780, #9aa6bd);
+    --paper: light-dark(#ffffff, #1b2436);
+    --sorting: light-dark(#e8edf3, #131a29);
+    --edge: light-dark(#ccd5e0, #303c54);
+    --chosen: light-dark(#d5e1ef, #2a3954);
+    --post: light-dark(#c8102e, #ff6b78);
+    --airmail: light-dark(#1f5a99, #8dbcf0);
+    font: 15px/1.45 Seravek, 'Gill Sans Nova', 'Gill Sans', Ubuntu, Calibri, 'DejaVu Sans', sans-serif;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    margin: 0;
+    background: var(--sorting);
+    color: var(--ink);
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ol,
+ul,
+pre {
+    margin: 0;
+    padding: 0;
+}
+
+ol,
+ul {
+    list-style: none;
+}
+
+a {
+    color: var(--airmail);
+}
+
+button,
+input {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--paper);
+    cursor: pointer;
+}
+
+button:hover {
+    border-color: var(--faded);
+}
+
+:focus-visible {
+    outline: 2px solid var(--airmail);
+    outline-offset: 2px;
+}
+
+code,
+pre {
+    font-family: ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', Menlo, monospace;
+    font-size: 0.87rem;
+}
+
+.bar {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.6rem 1rem;
+}
+
+.brand {
+    color: var(--post);
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+}
+
+#search {
+    flex: 1;
+    min-width: 0;
+    max-width: 26rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--paper);
+}
+
+#clear {
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+main {
+    display: grid;
+    grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr);
+    min-height: 0;
+}
+
+.list {
+    overflow-y: auto;
+}
+
+#notice {
+    padding: 0.4rem 1rem 0.7rem;
+    color: var(--faded);
+}
+
+#emails a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    padding: 0.65rem 1rem;
+    border-left: 4px solid transparent;
+    color: inherit;
+    text-decoration: none;
+}
+
+#emails a > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#emails a:hover {
+    background: color-mix(in srgb, var(--chosen) 45%, transparent);
+}
+
+#emails a:focus-visible {
+    outline-offset: -2px;
+}
+
+#emails a[aria-current] {
+    background: var(--chosen);
+}
+
+#emails .unread {
+    border-left-color: var(--post);
+}
+
+#emails .unread .title {
+    font-weight: 700;
+}
+
+#emails .to,
+#emails time,
+#emails .preview {
+    color: var(--faded);
+    font-size: 0.87rem;
+}
+
+#emails .title,
+#emails .preview {
+    grid-column: 1 / -1;
+}
+
+#email,
+.setup {
+    min-width: 0;
+    min-height: 0;
+    border-top-left-radius: 10px;
+    background: var(--paper);
+}
+
+#email {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.envelope {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1.5rem;
+    align-items: start;
+    max-height: 45dvh;
+    overflow-y: auto;
+    padding: 1.2rem 1.5rem 0.9rem;
+}
+
+.envelope h1 {
+    font-size: 1.5rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+#addresses {
+    grid-column: 1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.1rem 0.8rem;
+    margin-top: 0.6rem;
+}
+
+#addresses dt {
+    color: var(--faded);
+}
+
+#addresses dd {
+    overflow-wrap: anywhere;
+}
+
+.postmark {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    width: 170px;
+    color: var(--faded);
+    transform: rotate(-6deg);
+}
+
+.back {
+    display: none;
+}
+
+#attachments {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.2rem;
+}
+
+#attachments:not(:empty) {
+    margin-top: 0.8rem;
+}
+
+#attachments li {
+    color: var(--faded);
+    overflow-wrap: anywhere;
+}
+
+.tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 1.5rem;
+    border-block: 1px solid var(--edge);
+}
+
+#views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+#views button {
+    border-color: transparent;
+    background: none;
+}
+
+#views button:hover:enabled {
+    border-color: var(--edge);
+}
+
+#views button[aria-pressed='true'] {
+    background: var(--chosen);
+}
+
+#views button:disabled {
+    color: var(--faded);
+    opacity: 0.6;
+    cursor: default;
+}
+
+#narrow-label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+#delete {
+    margin-left: auto;
+}
+
+#body {
+    overflow: auto;
+}
+
+#body iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin-inline: auto;
+    border: 0;
+    /* Mail apps show email on white, whatever the theme. */
+    background: #ffffff;
+    color-scheme: light;
+}
+
+#body.narrow {
+    background: var(--sorting);
+}
+
+#body.narrow iframe {
+    width: 375px;
+}
+
+#body pre {
+    padding: 1.2rem 1.5rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.setup {
+    overflow-y: auto;
+    padding: 2.5rem clamp(1.5rem, 5vw, 4rem);
+}
+
+.setup h1 {
+    font-size: 1.9rem;
+    line-height: 1.2;
+}
+
+.setup p {
+    max-width: 60ch;
+    margin-top: 0.5rem;
+}
+
+.setup h2 {
+    margin: 1.8rem 0 0.5rem;
+    font-size: 1rem;
+}
+
+.setup pre {
+    max-width: 46rem;
+    padding: 0.8rem 1rem;
+    overflow-x: auto;
+    border-radius: 4px;
+    background: var(--sorting);
+}
+
+.unselected {
+    place-self: center;
+    color: var(--faded);
+}
+
+main.empty {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+main.empty .list {
+    display: none;
+}
+
+main.empty .setup {
+    border-radius: 0;
+}
+
+@media (max-width: 48rem) {
+    main {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    main.reading .list,
+    .unselected {
+        display: none;
+    }
+
+    #email {
+        border-radius: 0;
+    }
+
+    .envelope {
+        padding-inline: 1rem;
+    }
+
+    .back {
+        display: block;
+        grid-column: 1 / -1;
+        margin-bottom: 0.5rem;
+    }
+
+    .postmark {
+        grid-row: 2 / span 2;
+        width: 96px;
+    }
+
+    .tools {
+        padding-inline: 1rem;
+    }
+
+    #narrow-label {
+        display: none;
+    }
+}

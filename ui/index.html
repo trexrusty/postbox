@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
+        <title>Postbox</title>
+        <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' width='12' height='16' rx='3' fill='%23c8102e'/%3E%3Crect x='4' y='5' width='8' height='2' fill='%23fff'/%3E%3C/svg%3E">
+        <link rel="stylesheet" href="/inbox/app.css">
+        <script type="module" src="/inbox/app.js"></script>
+    </head>
+    <body>
+        <header class="bar">
+            <a class="brand" href="#">Postbox</a>
+            <input id="search" type="search" placeholder="Search emails" aria-label="Search emails" autocomplete="off">
+            <button id="clear" type="button" hidden>Delete all</button>
+        </header>
+
+        <main>
+            <nav class="list" aria-label="Emails">
+                <p id="notice" role="status" hidden></p>
+                <ol id="emails"></ol>
+            </nav>
+
+            <section id="setup" class="setup" hidden>
+                <h1>No email yet</h1>
+                <p>Point an app at this address, then send an email from it. Any API key works, and nothing is delivered.</p>
+                <h2>Laravel, in <code>.env</code></h2>
+                <pre><code id="setup-env"></code></pre>
+                <h2>Laravel for Rust also needs this in <code>src/config/mail.rs</code></h2>
+                <pre><code id="setup-rust"></code></pre>
+                <h2>From a terminal</h2>
+                <pre><code id="setup-curl"></code></pre>
+            </section>
+
+            <p id="unselected" class="unselected" hidden>Choose an email to read it.</p>
+
+            <article id="email" hidden>
+                <header class="envelope">
+                    <a class="back" href="#">Back to emails</a>
+                    <h1 id="subject"></h1>
+                    <dl id="addresses"></dl>
+                    <svg class="postmark" viewBox="0 0 170 92" role="img" aria-labelledby="postmark-title">
+                        <title id="postmark-title"></title>
+                        <g fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M84 26q11-7 21 0t21 0t21 0t21 0M89 39q10-7 20 0t20 0t20 0t19 0M89 52q10-7 20 0t20 0t20 0t19 0M84 65q11-7 21 0t21 0t21 0t21 0"/>
+                            <circle cx="46" cy="46" r="43"/>
+                            <circle cx="46" cy="46" r="38"/>
+                        </g>
+                        <g fill="currentColor" text-anchor="middle">
+                            <text id="postmark-day" x="46" y="33" font-size="12"></text>
+                            <text id="postmark-time" x="46" y="52" font-size="17" font-weight="600"></text>
+                            <text id="postmark-year" x="46" y="68" font-size="12"></text>
+                        </g>
+                    </svg>
+                    <ul id="attachments" aria-label="Attachments"></ul>
+                </header>
+
+                <div class="tools">
+                    <div id="views" role="group" aria-label="View">
+                        <button type="button" data-view="html">HTML</button>
+                        <button type="button" data-view="text">Text</button>
+                        <button type="button" data-view="source">HTML source</button>
+                        <button type="button" data-view="request">API request</button>
+                    </div>
+                    <label id="narrow-label"><input id="narrow" type="checkbox"> Phone width</label>
+                    <button id="delete" type="button">Delete</button>
+                </div>
+
+                <div id="body"></div>
+            </article>
+        </main>
+    </body>
+</html>
