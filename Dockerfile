@@ -5,6 +5,7 @@ COPY . .
 RUN cargo build --release --locked && mkdir /data
 
 FROM scratch
+LABEL org.opencontainers.image.source=https://github.com/trexrusty/postbox
 COPY --from=build /postbox/target/release/postbox /postbox
 COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532

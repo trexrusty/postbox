@@ -13,7 +13,7 @@ It asks how you'd like to run Postbox. To choose without being asked, end the co
 - **In Docker:** a container called `postbox` that starts with Docker. Nothing else is needed.
 - **As a program:** start it with `postbox`. This needs [Rust](https://rustup.rs) and a C compiler.
 
-Both are built on your machine, which takes a few minutes. Run the script again to update.
+Run the script again to update. The program is built on your machine, which takes a few minutes.
 
 Open http://localhost:8026, then point an app at it.
 
@@ -34,8 +34,7 @@ Inside Sail's containers, `localhost` is the container itself. Add Postbox to th
 ```yaml
 services:
     postbox:
-        build: https://github.com/trexrusty/postbox.git#v0.1.0
-        image: postbox:0.1.0
+        image: ghcr.io/trexrusty/postbox:0.1.1
         ports:
             - '127.0.0.1:${FORWARD_POSTBOX_PORT:-8026}:8026'
         volumes:
@@ -92,6 +91,6 @@ There is no login. Anyone who can reach the address can read every email, so thi
 - `src/store.rs`: the SQLite database
 - `ui/`: the page, built into the binary
 
-Run the tests with `cargo test`. There is no build step for the page. To release, update `version` in `Cargo.toml` and `install.sh` and the versions above, then push a matching tag.
+Run the tests with `cargo test`. There is no build step for the page. To release, update `version` in `Cargo.toml` and `install.sh` and the versions above, then push a matching tag. GitHub Actions tests it and publishes the Docker image for x86-64 and ARM64 to `ghcr.io/trexrusty/postbox`.
 
 Postbox is an independent project, not affiliated with Resend. It's licensed under the [MIT license](LICENSE.md).

@@ -9,9 +9,9 @@
 #   ... | sh -s -- --program
 set -eu
 
-version=v0.1.0
+version=v0.1.1
 repository=https://github.com/trexrusty/postbox
-image="postbox:${version#v}"
+image="ghcr.io/trexrusty/postbox:${version#v}"
 
 fail() {
     echo "$1" >&2
@@ -45,8 +45,8 @@ install_docker() {
     has docker || fail "Docker isn't installed: https://docs.docker.com/get-docker/"
     docker info >/dev/null 2>&1 || fail "Docker isn't running, or you don't have permission to use it."
 
-    if ! docker image inspect "$image" >/dev/null 2>&1; then
-        echo "Building Postbox. This takes a few minutes the first time."
+    if ! docker image inspect "$image" >/dev/null 2>&1 && ! docker pull "$image"; then
+        echo "Couldn't download Postbox, so it's being built here instead. This takes a few minutes."
         docker build -t "$image" "$repository.git#$version"
     fi
 
