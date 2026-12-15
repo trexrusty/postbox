@@ -128,16 +128,13 @@ pub fn sign(secret: &str, id: &str, timestamp: i64, payload: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The example in Svix's documentation.
+    /// The expected signature comes from OpenSSL. The secret is put together here because GitHub reports
+    /// anything that looks like a whole one.
     #[test]
     fn signs_like_svix() {
-        let signature = sign(
-            "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
-            "msg_p5jXN8AQM9LWM0D4loKWxJek",
-            1614265330,
-            "{\"test\": 2432232314}",
-        );
+        let secret = format!("whsec_{}", STANDARD.encode("not a secret, only a test key"));
+        let signature = sign(&secret, "msg_test", 1614265330, "{\"test\": 2432232314}");
 
-        assert_eq!(signature, "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=");
+        assert_eq!(signature, "v1,wHVvCuYAeyeyDv7IgreNHVVfjkEl2zAhEtyxHVcn3J4=");
     }
 }
