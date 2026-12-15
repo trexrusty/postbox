@@ -34,7 +34,7 @@ Inside Sail's containers, `localhost` is the container itself. Add Postbox to th
 ```yaml
 services:
     postbox:
-        image: ghcr.io/trexrusty/postbox:0.2.0
+        image: ghcr.io/trexrusty/postbox:0.3.0
         ports:
             - '127.0.0.1:${FORWARD_POSTBOX_PORT:-8026}:8026'
         volumes:
